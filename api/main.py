@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from repositories.routes import router as repositories_router
+from repositories.target_files_routes import router as target_files_router
 from settings import settings
 from warehouse import create_client
 
@@ -96,6 +97,7 @@ app = FastAPI(
                 "and approve waiting endpoints so the harvest pipeline starts harvesting them."
             ),
         },
+        {"name": "Target files", "description": "Upload a CSV or Excel list of the datasets you expect from an endpoint, so reviewers can open it later and compare it with what the endpoint returns."},
     ],
     swagger_ui_init_oauth = {
         "clientId": settings.CHECKIN_CLIENT_ID,
@@ -104,6 +106,7 @@ app = FastAPI(
     },
 )
 app.include_router(repositories_router)
+app.include_router(target_files_router)
 
 
 @app.exception_handler(httpx.RequestError)
