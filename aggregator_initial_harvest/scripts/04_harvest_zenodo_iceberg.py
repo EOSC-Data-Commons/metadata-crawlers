@@ -12,8 +12,7 @@ Before the events are sent, a harvest run is started with POST /harvest_run:
   read from the dump_metadata/dump_metadata.json object script 01 uploaded
 
 Each row becomes one event:
-- record_identifier: the record's Zenodo id, just the number, e.g.
-  "16647428" (the row's id column)
+- record_identifier: the record's Zenodo id
 - datestamp: the record's modified (updated) date, falling back to created
 - raw_metadata: the row's datacite_json
 - additional_metadata: the row's additional_metadata_json
@@ -22,6 +21,9 @@ Each row becomes one event:
 - is_json: True (the raw metadata is transformed Datacite JSON, not XML)
 
 The run is closed at the end, successful only if every event was sent.
+
+--bucket is used only to get the dump metadata, for setting the "until"
+date of the run
 
 Example:
     uv run python aggregator_initial_harvest/scripts/04_harvest_zenodo_iceberg.py --bucket zenodo-metadata-dump --namespace harvest-iceberg

@@ -22,14 +22,18 @@ def _warehouse_url(route: str) -> str:
     return f"{current_settings().WAREHOUSE_API_URL.rstrip('/')}/{route}"
 
 
-def start_harvest_run(harvest_url: str) -> Optional[dict[str, Any]]:
+def start_harvest_run(harvest_url: str, until_date: str | None = None) -> Optional[dict[str, Any]]:
     """
     POST /harvest_run to create a new harvest run.
 
     :param harvest_url: endpoint for harvesting
+    :param until_date: optional upper bound for the harvest, e.g. the creation
+                       date of a metadata dump; when omitted, the server decides it
     :return: JSON response (dict) containing 'harvest_run_id', optionally 'last_harvest_date', and endpoint config; returns None on error.
     """
-    payload = {"harvest_url": harvest_url}
+    payload: dict[str, Any] = {"harvest_url": harvest_url}
+    if until_date is not None:
+        payload["until_date"] = until_date
     try:
         response = _client().post(_warehouse_url("harvest_run"), json=payload)
         response.raise_for_status()
@@ -111,6 +115,30 @@ def send_harvest_event(event_payload: dict[str, Any]) -> bool:
         return False
     except httpx.RequestError as e:
         logger.error("Failed to send record %s to API: Request error %s", event_payload.get("record_identifier"), e)
+        return False
+
+
+def send_harvest_event_bulk(event_payloads: list[dict[str, Any]]) -> bool:
+    """
+    Send a list of event_payloads to the API in a single request.
+
+    Used by harvesters that produce events in bulk, e.g. the Zenodo dump
+    harvest that reads rows from an Iceberg table: one request carries
+    the events of many records.
+
+    :param event_payloads: list of event payload dictionaries for the
+                           harvest_event_bulk route
+    :return: True if the whole bulk has been sent to the API successfully
+    """
+    try:
+        response = _client().post(_warehouse_url("harvest_event_bulk"), json=event_payloads)
+        response.raise_for_status()
+        return True
+    except httpx.HTTPStatusError as e:
+        logger.error("Failed to send %d records to API: HTTP status error %s: %s", len(event_payloads), e, e.response.text)
+        return False
+    except httpx.RequestError as e:
+        logger.error("Failed to send %d records to API: Request error %s", len(event_payloads), e)
         return False
 
 
