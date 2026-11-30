@@ -2,12 +2,6 @@
 Validates a candidate OAI-PMH repository: all six verbs, sample records in
 the chosen metadata format, incremental harvesting (from/until) and paging
 with a resumptionToken.
-
-Sample records are validated against the format family of the selected
-metadata prefix (see oaipmh/formats.py) rather than the exact namespace the
-repository advertises: schema versions do not matter, but records served in
-a different format than the selected one (e.g. Dublin Core records under a
-"datacite" prefix) are rejected.
 """
 
 import xml.etree.ElementTree as ET
@@ -20,10 +14,10 @@ from oaipmh.formats import (
     NAMESPACE_FAMILIES, PREFERRED_PREFIXES, SUPPORTED_PREFIXES, describe_family, is_accepted_namespace,
     is_supported_prefix,
 )
+from oaipmh.record_validation import validate_datacite_fields
 
 MAX_SAMPLE_RECORDS = 3
 INCREMENTAL_WINDOW_DAYS = 30
-# Safety net for repositories that keep returning a resumptionToken on ListSets.
 MAX_SET_PAGES = 100
 
 
@@ -153,6 +147,11 @@ def validate_records(root: ET.Element, metadata_prefix: str, advertised_namespac
             raise ProbeFailure("A sample record has no identifier or no <metadata> content.")
         if is_supported_prefix(metadata_prefix):
             check_record_format(metadata, identifier, metadata_prefix)
+            problems = validate_datacite_fields(metadata[0], metadata_prefix)
+            if problems:
+                raise ProbeFailure(
+                    f"Record {identifier} has invalid or missing DataCite fields: {'; '.join(problems[:5])}"
+                )
         elif advertised_namespace and not metadata[0].tag.startswith(f"{{{advertised_namespace}}}"):
             raise ProbeFailure(f"Record {identifier} metadata is not in the advertised namespace {advertised_namespace}.")
         identifiers.append(identifier)

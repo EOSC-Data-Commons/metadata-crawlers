@@ -1,7 +1,9 @@
 """Where the warehouse API lives. The defaults work without a .env file."""
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pathlib import Path
 
+XSLT_DIR = Path(__file__).parent / "xslt"
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file = ".env", extra = "ignore")
@@ -13,6 +15,8 @@ class Settings(BaseSettings):
     CHECKIN_ISSUER: str = "https://aai.egi.eu/auth/realms/egi"
     # Public client registered at EGI Check-in. Redirect URI to register: <api url>/docs/oauth2-redirect
     CHECKIN_CLIENT_ID: str = ""
+    DC_TO_DATACITE_XSLT: str = "" # str(XSLT_DIR / "dc_to_datacite.xsl")
+    DDI_TO_DATACITE_XSLT: str = "" # str(XSLT_DIR / "ddi_to_datacite.xsl")
 
 
 settings = Settings()

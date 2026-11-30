@@ -1,12 +1,3 @@
-"""
-Low-level OAI-PMH transport.
-
-Pure protocol logic: no database, no FastAPI. Every OAI-PMH request in
-this codebase goes through fetch_oai(), which is the single choke point
-where both transport-level errors (via raise_for_status()) and
-protocol-level errors (via check_for_oai_error()) are caught.
-"""
-
 import xml.etree.ElementTree as ET
 import httpx
 
@@ -22,10 +13,6 @@ class OaiPmhError(Exception):
     Raised when a repository responds with HTTP 200 but the XML body
     itself is an OAI-PMH <error> element (e.g. badVerb, badArgument,
     noRecordsMatch), rather than the data we asked for.
-
-    This matters because a plain HTTP status check (resp.raise_for_status())
-    would NOT catch this - OAI-PMH errors are still served with a 200 OK,
-    so they have to be detected by inspecting the XML body itself.
     """
 
     def __init__(self, code: str, message: str):
@@ -37,13 +24,6 @@ class OaiPmhError(Exception):
 def check_for_oai_error(root: ET.Element) -> None:
     """
     Inspect a parsed OAI-PMH XML response for an <error> element.
-
-    OAI-PMH repositories report protocol-level errors (bad verb, bad
-    argument, no records matching, etc.) as an <error code="..."> element
-    inside an otherwise-normal 200 OK response, NOT as an HTTP error
-    status. Without this check, those error responses would silently
-    look like "success" to the rest of the code, producing empty or
-    nonsensical results instead of a clear rejection reason.
 
     Raises OaiPmhError if an <error> element is found; otherwise returns None.
     """

@@ -43,16 +43,6 @@ async def create_repository(
 ):
     """
     Creates a new repository that endpoints can then be attached to.
-
-    Args:
-        code: unique short code.
-        name: human-readable repository name.
-        description: free-text description of the repository.
-        base_url: URL of the repository's own website (its home page, NOT the OAI-PMH endpoint).
-        client: warehouse API client.
-
-    Returns:
-        The inserted repository row.
     """
     if await find_repository_id(client, code) is not None:
         raise HTTPException(status_code = 409, detail = f"Repository code '{code}' already exists")
@@ -63,12 +53,6 @@ async def create_repository(
 async def show_repositories(client: httpx.AsyncClient = Depends(get_client)):
     """
     Lists all repositories, so you can see which codes are valid for new endpoints.
-
-    Args:
-        client: warehouse API client.
-
-    Returns:
-        List of repository rows.
     """
     return await list_repositories(client)
 
@@ -78,19 +62,6 @@ async def show_metadata_formats(base_url: HttpUrl):
     """
     Shows the metadata formats and sets a repository offers, so submitters can choose a
     metadata_prefix (and the sets to harvest) before submitting an endpoint with POST /endpoints.
-
-    Every offered format is marked as supported or not. We recommend the supported prefixes in
-    the order of "supported_prefixes" (DataCite first: oai_datacite, oai_datacite4, datacite,
-    then Dublin Core, then DDI), but the choice is the submitter's: pass it as metadata_prefix
-    to POST /endpoints. Schema versions do not matter within a family.
-
-    Args:
-        base_url: OAI-PMH base URL of the candidate endpoint.
-
-    Returns:
-        dict with "repo_name", "supported_prefixes" (prefix -> format family, in preference
-        order), "offered_formats" (metadata_prefix, metadata_namespace, supported flag) and
-        "offered_sets" (set_spec, set_name; empty when the repository has no sets).
     """
     try:
         info = await inspect_repository(normalize_url(str(base_url)))
@@ -121,27 +92,15 @@ async def submit_endpoint(
     client: httpx.AsyncClient = Depends(get_client),
 ):
     """
-    Validates a new OAI-PMH endpoint and inserts it into endpoints (is_active NULL if valid, FALSE if not).
-
-    Args:
-        repository_code: code of an existing repository (see GET /repositories).
-        base_url: OAI-PMH base URL.
-        name: unique endpoint name; defaults to the name returned by Identify.
-        scientific_discipline: discipline label.
-        metadata_prefix: the metadata format to harvest, selected by the submitter. Call GET
-            /endpoints/metadata-formats first to see which formats the repository offers and which
-            of them we support. Must be one of oai_datacite, oai_datacite4, datacite, oai_dc,
-            oai_ddi25; omit to auto-detect the best supported one. Sample records must really be
-            in the selected format (any schema version is fine, e.g. any DataCite kernel version).
-        set_: OAI-PMH sets to harvest, selected by the submitter (repeat the parameter for
-            several sets, e.g. ?set=entityType:Record&set=entityType:Dataset). Call GET
-            /endpoints/metadata-formats first to see the repository's sets; omit to harvest the
-            whole repository.
-        harvest_interval_days: harvest schedule in days.
-        client: warehouse API client.
-
-    Returns:
-        The inserted endpoint row.
+    Validates a new OAI-PMH endpoint and inserts it into endpoints.
+    Metadata_prefix: the metadata format to harvest, selected by the submitter. Call GET
+        /endpoints/metadata-formats first to see which formats the repository offers and which
+        of them we support. Must be one of oai_datacite, oai_datacite4, datacite, oai_dc,
+        oai_ddi25; omit to auto-detect the best supported one.
+    Set_: OAI-PMH sets to harvest, selected by the submitter (repeat the parameter for
+        several sets, e.g. ?set=entityType:Record&set=entityType:Dataset). Call GET
+        /endpoints/metadata-formats first to see the repository's sets; omit to harvest the
+        whole repository.
     """
     if metadata_prefix is not None and not is_supported_prefix(metadata_prefix):
         raise HTTPException(
@@ -193,16 +152,6 @@ async def submit_endpoint(
 async def validate_endpoint(base_url: HttpUrl, client: httpx.AsyncClient = Depends(get_client)):
     """
     Re-runs validation on an existing endpoint, found by its URL, using its configured metadata prefix.
-
-    Sample records are checked against the format family of that prefix (any schema version is
-    fine, but e.g. Dublin Core records under a datacite prefix fail validation).
-
-    Args:
-        base_url: OAI-PMH base URL of an endpoint already in the table.
-        client: warehouse API client.
-
-    Returns:
-        The updated endpoint row.
     """
     endpoint = await find_by_harvest_url(client, normalize_url(str(base_url)))
     if endpoint is None:
@@ -219,12 +168,6 @@ async def validate_endpoint(base_url: HttpUrl, client: httpx.AsyncClient = Depen
 async def endpoints_summary(client: httpx.AsyncClient = Depends(get_client)):
     """
     Counts endpoints per state.
-
-    Args:
-        client: warehouse API client.
-
-    Returns:
-        dict with waiting, approved, failed and total counts.
     """
     return await count_endpoints(client)
 
@@ -236,13 +179,6 @@ async def show_endpoints(
 ):
     """
     Lists endpoints, optionally only the waiting, approved or failed ones.
-
-    Args:
-        state: which endpoints to list (default "all").
-        client: warehouse API client.
-
-    Returns:
-        List of endpoint rows, newest first.
     """
     return await list_endpoints(client, state)
 
@@ -255,14 +191,6 @@ async def approve_endpoint(
 ):
     """
     Approves a waiting endpoint (sets is_active to TRUE) so the pipeline can harvest it.
-
-    Args:
-        endpoint_id: id of the endpoint to approve.
-        admin: the logged-in admin.
-        client: warehouse API client.
-
-    Returns:
-        The updated endpoint row.
     """
     endpoint = await get_endpoint(client, endpoint_id)
     if endpoint is None:

@@ -13,7 +13,7 @@ and needs no database credentials.
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from repositories.routes import router as repositories_router
@@ -44,41 +44,20 @@ app = FastAPI(
         {
             "name": "Repositories",
             "description": (
-                "Top-level containers that OAI-PMH endpoints are attached to. "
-                "Create these first: a repository's unique short code is required when submitting an endpoint. "
-                "A free-text `description` and the repository's own website URL (`base_url`, "
-                "not the OAI-PMH endpoint) can be given as well."
+                "Top-level containers that OAI-PMH endpoints are attached to."
             ),
         },
         {
             "name": "Metadata prefixes",
             "description": (
                 "Find out which metadata formats and sets a repository offers and which of them "
-                "we can harvest, before submitting an endpoint. We cover `oai_datacite`, "
-                "`oai_datacite4` and `datacite` (DataCite), `oai_dc` (Dublin Core) and "
-                "`oai_ddi25` (DDI); we recommend them in that order (DataCite first), but the "
-                "choice is the submitter's, passed as `metadata_prefix` when submitting the endpoint. "
-                "Records are validated against the format family of the selected prefix, so "
-                "schema versions do not matter (any DataCite kernel or DDI 2.x version is fine) - "
-                "but records served in a different format than the selected one (e.g. Dublin Core "
-                "records under a `datacite` prefix) fail validation. The repository's OAI-PMH "
-                "sets are listed too, so the ones to harvest can be passed as repeated `set` "
-                "parameters when submitting the endpoint."
+                "we can harvest, before submitting an endpoint."
             ),
         },
         {
             "name": "Endpoint submission",
             "description": (
-                "Add a new OAI-PMH endpoint to an existing repository. Call "
-                "GET /endpoints/metadata-formats first to see which metadata prefixes the "
-                "repository offers, then pass the one you want harvested as `metadata_prefix` "
-                "(we cover `oai_datacite`, `oai_datacite4`, `datacite`, `oai_dc` and `oai_ddi25`; "
-                "if you omit it, the best supported one is picked automatically). To harvest only "
-                "certain sets, pass them as repeated `set` parameters; leave `set` out to harvest "
-                "everything. The endpoint is probed end to end (all six OAI-PMH verbs, sample "
-                "records in the selected format, incremental harvesting, resumption-token paging) "
-                "before it is stored: it lands as waiting (`is_active` NULL) if the probe passed, "
-                "or failed (`FALSE`) if it did not."
+                "Add a new OAI-PMH endpoint to an existing repository."
             ),
         },
         {
@@ -110,12 +89,11 @@ app.include_router(target_files_router)
 
 
 @app.exception_handler(httpx.RequestError)
-async def warehouse_unreachable(request: Request, error: httpx.RequestError) -> JSONResponse:
+async def warehouse_unreachable(error: httpx.RequestError) -> JSONResponse:
     """
     Turns a failed connection to the warehouse API into a readable 502 response.
 
     Args:
-        request: the current request.
         error: the httpx error that was raised.
 
     Returns:
@@ -125,12 +103,11 @@ async def warehouse_unreachable(request: Request, error: httpx.RequestError) -> 
 
 
 @app.exception_handler(httpx.HTTPStatusError)
-async def warehouse_rejected(request: Request, error: httpx.HTTPStatusError) -> JSONResponse:
+async def warehouse_rejected(error: httpx.HTTPStatusError) -> JSONResponse:
     """
     Turns an error status from the warehouse API (e.g. 404 for a missing route) into a readable 502 response.
 
     Args:
-        request: the current request.
         error: the httpx error that was raised.
 
     Returns:

@@ -8,8 +8,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import HttpUrl
 
-from repositories.crud import find_by_harvest_url, normalize_url
-from repositories.crud_extra import download_target_file, list_target_files, store_target_file
+from repositories.crud import find_by_harvest_url, normalize_url, download_target_file, list_target_files, store_target_file
 from warehouse import get_client
 
 router = APIRouter()  # LOCAL TEST: auth disabled - restore: dependencies = [Depends(require_role("admin", "submitter"))]
@@ -53,16 +52,6 @@ async def upload_target_file(
     """
     Uploads a CSV or Excel list of the datasets you expect from an endpoint. It is stored with
     the endpoint so reviewers can open it later and check whether the endpoint returns the right datasets.
-
-    Args:
-        base_url: OAI-PMH base URL of an endpoint already on board.
-        file: the .csv, .xlsx or .xls file (max 10 MB).
-        comment: optional note for the reviewers (e.g. which column holds the DOIs).
-        client: warehouse API client.
-        user: the logged-in user.
-
-    Returns:
-        The stored file's metadata (id, filename, size, uploader, upload time, comment).
     """
     filename = safe_filename(file.filename)
     if not filename.lower().endswith(ALLOWED_EXTENSIONS):
@@ -88,13 +77,6 @@ async def upload_target_file(
 async def show_target_files(base_url: HttpUrl, client: httpx.AsyncClient = Depends(get_client)):
     """
     Lists the files uploaded for an endpoint, newest first.
-
-    Args:
-        base_url: OAI-PMH base URL of an endpoint already on board.
-        client: warehouse API client.
-
-    Returns:
-        List of file metadata (id, filename, size, uploader, upload time, comment).
     """
     endpoint = await find_by_harvest_url(client, normalize_url(str(base_url)))
     if endpoint is None:
@@ -106,13 +88,6 @@ async def show_target_files(base_url: HttpUrl, client: httpx.AsyncClient = Depen
 async def download_file(file_id: str, client: httpx.AsyncClient = Depends(get_client)):
     """
     Downloads an uploaded target-list file.
-
-    Args:
-        file_id: id from the upload response or from GET /endpoints/target-files.
-        client: warehouse API client.
-
-    Returns:
-        The file, as it was uploaded.
     """
     try:
         metadata, content = await download_target_file(client, file_id)
