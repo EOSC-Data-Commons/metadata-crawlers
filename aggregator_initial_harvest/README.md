@@ -70,6 +70,28 @@ Optional arguments:
 
 
 
-### Use Iceberg records as "harvest_events" in ***Metadata Warehouse***
-TODO  
-? In which repository should this script live?
+### Send the records_to_harvest rows as harvest_events
+
+Reads every row of `<namespace>.records_to_harvest` and sends it to the warehouse API as a `harvest_event`, in bulks of 100 events per request (POST `/harvest_event_bulk`).
+
+Before the events are sent, a harvest run is started with POST `/harvest_run`: its `harvest_url` is the Zenodo exporter API, which must match the Zenodo repository's harvest_url in the repositories table so that the run resolves the repository's code, and its until date is the dump's creation date, read from the `dump_metadata/dump_metadata.json` object in the dump bucket (uploaded by script 01).
+
+For each row, the event's `record_identifier` is the record's Zenodo id, the `datestamp` is the record's modified date, the `raw_metadata` is the row's `datacite_json`, the `additional_metadata` is the row's `additional_metadata_json`, `is_deleted` is False and `is_json` is True. The harvest run is closed at the end, successful only if every event was sent.
+
+To run the script, execute the following:  
+`uv run aggregator_initial_harvest/scripts/04_harvest_zenodo_iceberg.py --bucket zenodo-metadata-dump --namespace harvest-iceberg`
+
+It goes through the following steps:
+* connects to S3, the Iceberg REST catalog and the Warehouse API, with credentials from `.env`
+* reads the dump's creation date from `dump_metadata/dump_metadata.json` in the `--bucket` bucket
+* checks that `<namespace>.records_to_harvest` exists and counts its rows, before any harvest run is started
+* starts a harvest run for the Zenodo exporter endpoint, with the dump's creation date as the until date (an open run left over from a crashed script is closed as failed first)
+* streams the table rows and sends them as harvest_events in bulks of `--bulk-size` events per request
+* closes the harvest run, successful only if every event was sent
+
+Mandatory arguments:  
+`--bucket` : name of the S3 bucket holding `dump_metadata/dump_metadata.json`  
+`--namespace` : Iceberg namespace where the `records_to_harvest` table lives  
+
+Optional arguments:  
+`--bulk-size` : Number of harvest events sent per API request. Default 100
