@@ -180,6 +180,49 @@ Logs are saved to:
 
 When running in Docker, this log directory can be mounted as a volume to persist logs outside the container.
 
+## Aggregator initial harvest - Zenodo  
+
+The `aggregator_initial_harvest` module contains scripts to setup an initial harvest
+of Zenodo metadata from the metadata dump they provide.  
+Specific script info is detailed in the [module README](aggregator_initial_harvest/README.md).  
+
+The scripts can be ran with these commands:
+
+```sh
+uv run python aggregator_initial_harvest/scripts/01_zenodo_dump_to_s3.py --bucket <bucket> --cleanup-local-dump yes
+uv run python aggregator_initial_harvest/scripts/02_fill_iceberg_aggregator_records_zenodo.py --bucket <bucket> --namespace <namespace>
+uv run python aggregator_initial_harvest/scripts/03_fill_iceberg_records_to_harvest_zenodo.py --bucket <bucket> --namespace <namespace>
+uv run python aggregator_initial_harvest/scripts/04_harvest_zenodo_iceberg.py --bucket <bucket> --namespace <namespace>
+```
+
+For runnning with actual values, the expected bucket is "zenodo-metadata-dump" and namespace is "harvest-iceberg":
+
+```sh
+uv run python aggregator_initial_harvest/scripts/01_zenodo_dump_to_s3.py --bucket zenodo-metadata-dump --cleanup-local-dump yes
+uv run python aggregator_initial_harvest/scripts/02_fill_iceberg_aggregator_records_zenodo.py --bucket zenodo-metadata-dump --namespace harvest-iceberg
+uv run python aggregator_initial_harvest/scripts/03_fill_iceberg_records_to_harvest_zenodo.py --bucket zenodo-metadata-dump --namespace harvest-iceberg
+uv run python aggregator_initial_harvest/scripts/04_harvest_zenodo_iceberg.py --bucket zenodo-metadata-dump --namespace harvest-iceberg
+```
+
+The scripts will make the following changes:
+* Create <bucket> on S3 if not already present. Fill it with the contents of the latest Zenodo metadata dump 
+    ([obtained from their API](https://developers.zenodo.org/#metadata-dumps))
+* Upload the exporter-API info of the chosen dump to <bucket> at `dump_metadata/dump_metadata.json`
+* Download the latest Zenodo deleted-records list (`records-deleted.csv.gz`) and delete those records' objects (`zenodo_dump/<record_id>.json`) from <bucket> so no records marked for deletion persist
+* Create the Iceberg <namespace> if not present
+* Drop and recreate the <namespace>.aggregator_records table and fill it with all records in S3
+* Drop and recreate the <namespace>.records_to_harvest table and fill it with filtered records (only resource_type 
+    = "dataset"). These records include Datacite JSON and Additional_metadata JSON needed for harvest_events
+* Start a harvest run in the warehouse for the Zenodo exporter endpoint (until date = the dump's creation date, read from `dump_metadata/dump_metadata.json`) and send every `records_to_harvest` row as a `harvest_event`
+
+### Scripts configuration
+
+Besides the `.env` values used by the harvester, these scripts read:
+
+- `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_ENDPOINT` -- S3 credentials for the dump bucket
+- `ICEBERG_REST_CATALOG` -- URL of the Iceberg REST catalog server
+- `REQUESTER_EMAIL` -- e-mail identifying the requester in the Zenodo User-Agent header
+
 ## Future Extensions
 
 Future versions of this package will support additional crawling protocols.
