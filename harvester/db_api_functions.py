@@ -6,18 +6,36 @@ from httpx_retries import Retry, RetryTransport
 
 logger = logging.getLogger(__name__)
 
-# Status codes worth retrying on: rate limiting + transient server errors
-RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
- 
+# Retry request timeouts (408), rate limiting (429), and transient
+# server errors (500, 502, 503, 504).
+# Exclude 422 because it indicates a validation or semantic error
+# that retrying the same request is unlikely to resolve.
+RETRYABLE_STATUS_CODES = {408, 429, 500, 502, 503, 504}
+
 retry_strategy = Retry(
+    # Allow up to 5 retries to recover from temporary failures.
     total = 5,
-    backoff_factor = 0.5,
+
+    # Exponentially increase the delay between retries.
+    backoff_factor = 1.0,
+
+    # Limit the waiting time to 5 minutes per retry.
+    max_backoff_wait = 300.0,
+
+    # Respect server-provided retry delays, particularly for rate limiting,
+    # subject to the maximum backoff wait.
+    respect_retry_after_header = True,
+
+    # Retry only HTTP status codes considered potentially transient.
     status_forcelist = RETRYABLE_STATUS_CODES,
-    allowed_methods = {"GET", "PUT"},
+
+    # POST retries are acceptable because duplicate events and 
+    # duplicate harvest runs are tolerated
+    # and only completed harvest runs advance the harvesting date.
+    allowed_methods = {"GET", "PUT", "POST"},
 )
 
 _CLIENT: Optional[httpx.Client] = None
-
 
 
 def get_client() -> httpx.Client:
@@ -28,7 +46,7 @@ def get_client() -> httpx.Client:
         _CLIENT = httpx.Client(
             transport = RetryTransport(retry = retry_strategy),
             timeout = httpx.Timeout(30, connect = 10),
-            headers = {"User-Agent": f"metadata-crawlers/1 {address}"} if address else {},
+            headers = {"User-Agent": f"metadata-crawlers/1 {address}".strip()},
         )
     return _CLIENT
 
