@@ -2,24 +2,73 @@ import httpx
 import logging
 from typing import Optional, Any
 from harvester.settings import current_settings
+from httpx_retries import Retry, RetryTransport
 
 logger = logging.getLogger(__name__)
 
-# shared HTTP client, created on first use so that settings overrides are taken into account
-_WAREHOUSE_CLIENT: Optional[httpx.Client] = None
+# Retry request timeouts (408), rate limiting (429), and transient
+# server errors (500, 502, 503, 504).
+# Exclude 422 because it indicates a validation or semantic error
+# that retrying the same request is unlikely to resolve.
+RETRYABLE_STATUS_CODES = {408, 429, 500, 502, 503, 504}
+
+retry_strategy = Retry(
+    # Allow up to 5 retries to recover from temporary failures.
+    total = 5,
+
+    # Exponentially increase the delay between retries.
+    backoff_factor = 1.0,
+
+    # Limit the waiting time to 5 minutes per retry.
+    max_backoff_wait = 300.0,
+
+    # Respect server-provided retry delays, particularly for rate limiting,
+    # subject to the maximum backoff wait.
+    respect_retry_after_header = True,
+
+    # Retry only HTTP status codes considered potentially transient.
+    status_forcelist = RETRYABLE_STATUS_CODES,
+
+    # POST retries are acceptable because duplicate events and 
+    # duplicate harvest runs are tolerated
+    # and only completed harvest runs advance the harvesting date.
+    allowed_methods = {"GET", "PUT", "POST"},
+)
+
+_CLIENT: Optional[httpx.Client] = None
 
 
-def _client() -> httpx.Client:
-    """Return the shared warehouse HTTP client, creating it if needed."""
-    global _WAREHOUSE_CLIENT
-    if _WAREHOUSE_CLIENT is None:
-        _WAREHOUSE_CLIENT = httpx.Client(timeout=current_settings().WAREHOUSE_API_TIMEOUT)
-    return _WAREHOUSE_CLIENT
+def get_client() -> httpx.Client:
+    """Return the shared HTTP client, creating it if needed."""
+    global _CLIENT
+    if _CLIENT is None:
+        address = (current_settings().USER_AGENT_ADDRESS or "").strip()
+        _CLIENT = httpx.Client(
+            transport = RetryTransport(retry = retry_strategy),
+            timeout = httpx.Timeout(30, connect = 10),
+            headers = {"User-Agent": f"metadata-crawlers/1 {address}".strip()},
+        )
+    return _CLIENT
+
+
+
+def close_client() -> None:
+    global _CLIENT
+    if _CLIENT is None:
+        return
+    try:
+        _CLIENT.close()
+    except Exception:
+        logger.warning("Failed to close client")
+    finally:
+        _CLIENT = None
+
 
 
 def _warehouse_url(route: str) -> str:
     """Build a warehouse API route URL, tolerating a trailing slash on the base URL."""
     return f"{current_settings().WAREHOUSE_API_URL.rstrip('/')}/{route}"
+
 
 
 def start_harvest_run(harvest_url: str) -> Optional[dict[str, Any]]:
@@ -31,14 +80,16 @@ def start_harvest_run(harvest_url: str) -> Optional[dict[str, Any]]:
     """
     payload = {"harvest_url": harvest_url}
     try:
-        response = _client().post(_warehouse_url("harvest_run"), json=payload)
+        response = get_client().post(_warehouse_url("harvest_run"), json=payload)
         response.raise_for_status()
         run_info: dict[str, Any] = response.json()
         logger.info("Started harvest run id=%s.", run_info.get("id"))
         return run_info
-    except httpx.RequestError as e:
+    except httpx.HTTPError as e:
         logger.error("Failed to start harvest run for %s: %s", harvest_url, e)
         return None
+
+
 
 def get_open_run_id(harvest_url: str) -> Optional[str]:
     """
@@ -49,7 +100,7 @@ def get_open_run_id(harvest_url: str) -> Optional[str]:
     """
     params = {"harvest_url": harvest_url}
     try:
-        response = _client().get(_warehouse_url("harvest_run"), params=params)
+        response = get_client().get(_warehouse_url("harvest_run"), params=params)
         response.raise_for_status()
 
         response_json: dict[str, Any] = response.json()
@@ -75,6 +126,7 @@ def get_open_run_id(harvest_url: str) -> Optional[str]:
         return None
 
 
+
 def close_harvest_run(payload: dict[str, Any]) -> None:
     """
     PUT /harvest_run to close the harvest run.
@@ -83,7 +135,7 @@ def close_harvest_run(payload: dict[str, Any]) -> None:
     """
     run_id = payload.get("id")
     try:
-        response = _client().put(_warehouse_url("harvest_run"), json=payload)
+        response = get_client().put(_warehouse_url("harvest_run"), json=payload)
         response.raise_for_status()
         logger.info(
             "Closed harvest run %s — started %s, finished %s",
@@ -95,6 +147,7 @@ def close_harvest_run(payload: dict[str, Any]) -> None:
         logger.error("Failed to close harvest run %s: %s", run_id, e)
 
 
+
 def send_harvest_event(event_payload: dict[str, Any]) -> bool:
     """
     Send event_payload to API.
@@ -103,7 +156,7 @@ def send_harvest_event(event_payload: dict[str, Any]) -> bool:
     :return logical: True if the payload has been sent to API successfully
     """
     try:
-        response = _client().post(_warehouse_url("harvest_event"), json=event_payload)
+        response = get_client().post(_warehouse_url("harvest_event"), json=event_payload)
         response.raise_for_status()
         return True
     except httpx.HTTPStatusError as e:
@@ -112,15 +165,3 @@ def send_harvest_event(event_payload: dict[str, Any]) -> bool:
     except httpx.RequestError as e:
         logger.error("Failed to send record %s to API: Request error %s", event_payload.get("record_identifier"), e)
         return False
-
-
-def close_warehouse_client() -> None:
-    global _WAREHOUSE_CLIENT
-    if _WAREHOUSE_CLIENT is None:
-        return
-    try:
-        _WAREHOUSE_CLIENT.close()
-    except Exception:
-        logger.warning("Failed to close warehouse client")
-    finally:
-        _WAREHOUSE_CLIENT = None
