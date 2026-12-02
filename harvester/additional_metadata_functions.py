@@ -9,12 +9,7 @@ from harvester.settings import current_settings
 
 logger = logging.getLogger(__name__)
 
-user_agent_address = (current_settings().USER_AGENT_ADDRESS or "").strip()
 
-if user_agent_address:
-    http_config = HTTPConfig(timeout = 180, user_agent = f"metadata-crawlers/1 {user_agent_address}")
-else:
-    http_config = HTTPConfig(timeout = 180)
 
 def fetch_dataverse_json(doi: str, base_url: str, exporter: str | None) -> Optional[str]:
     """
@@ -103,6 +98,13 @@ def fetch_additional_oai(record_id: str, base_url: str, metadata_prefix: str) ->
     :param metadata_prefix: metadata format
     :return: stringified XML with additional metadata; returns None on error
     """
+    user_agent_address = (current_settings().USER_AGENT_ADDRESS or "").strip()
+
+    if user_agent_address:
+        http_config = HTTPConfig(timeout = 180, user_agent = f"metadata-crawlers/1 {user_agent_address}")
+    else:
+        http_config = HTTPConfig(timeout = 180)
+        
     try:
         with Scythe(base_url, http_config = http_config, max_retries = 3, default_retry_after = 60) as client:
             record = client.get_record(identifier = record_id, metadata_prefix = metadata_prefix)
