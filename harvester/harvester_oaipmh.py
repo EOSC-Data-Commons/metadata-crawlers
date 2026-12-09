@@ -2,7 +2,7 @@ import logging, os, time
 
 from datetime import datetime
 from lxml import etree as ET
-from oaipmh_scythe import Scythe, OAIResponse, HTTPConfig
+from oaipmh_scythe import Scythe, OAIResponse, HTTPConfig, RetryConfig
 from collections.abc import Iterable, Iterator
 from typing import Any
 
@@ -18,13 +18,6 @@ from harvester.settings import current_settings
 logger = logging.getLogger(__name__)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-
-user_agent_address = (current_settings().USER_AGENT_ADDRESS or "").strip()
-
-if user_agent_address:
-    http_config = HTTPConfig(timeout = 180, user_agent = f"metadata-crawlers/1 {user_agent_address}")
-else:
-    http_config = HTTPConfig(timeout = 180)
 
 def apply_xslt_transform(xml: str, transform: ET.XSLT) -> str | None:
     """
@@ -390,11 +383,28 @@ def run_harvester_oaipmh(run_info: dict[str, Any]) -> bool:
             raise ValueError("Missing name of repository")
     
         need_timeout = False
-        if repository_name in ["ALBA", "Riga Stradins University", "CLARIN-IV", "Zenodo", "CERN"]:
+        if repository_name in ["ALBA", "Riga Stradins University", "CLARIN-IV", "Zenodo", "CERN Open Data Portal"]:
             need_timeout = True
 
+        settings = current_settings()
+
+        user_agent_address = (settings.USER_AGENT_ADDRESS or "").strip()
+        
+        retry_config = RetryConfig(
+            max_retries = 5,
+            initial_backoff = 1.0,
+            default_retry_after = 300,
+            retry_status_codes = settings.RETRYABLE_STATUS_CODES,
+            retry_on_transport_error = True,
+        )
+
+        if user_agent_address:
+            http_config = HTTPConfig(timeout = 180, user_agent = f"metadata-crawlers/1 {user_agent_address}")
+        else:
+            http_config = HTTPConfig(timeout = 180)
+
         # harvesting
-        with Scythe(harvest_url, http_config = http_config, max_retries = 3, default_retry_after = 60) as client:
+        with Scythe(harvest_url, http_config = http_config, retry_config = retry_config) as client:
 
             if individual_ids: # currently only used for HAL-Zenodo
                 resolved_ids = resolve_zenodo_dois(individual_ids)
