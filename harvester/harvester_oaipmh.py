@@ -19,15 +19,12 @@ logger = logging.getLogger(__name__)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# Retry request timeouts (408), rate limiting (429), and transient
-# server errors (500, 502, 503, 504). Exclude 422: it's a validation error
-# that retrying the same request won't fix.
-RETRYABLE_STATUS_CODES = (408, 429, 500, 502, 503, 504)
-
 retry_config = RetryConfig(
     max_retries = 5,
-    default_retry_after = 60, # wait used when the server sends no Retry-After header
-    retry_status_codes = RETRYABLE_STATUS_CODES,
+    initial_backoff = 1.0,
+    default_retry_after = 300,
+    retry_status_codes = current_settings().RETRYABLE_STATUS_CODES,
+    retry_on_transport_error = True,
 )
 
 def apply_xslt_transform(xml: str, transform: ET.XSLT) -> str | None:

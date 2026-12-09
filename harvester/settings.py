@@ -22,6 +22,11 @@ class HarvesterSettings(BaseSettings):
 
     USER_AGENT_ADDRESS: str | None = ""
 
+    # Retry request timeouts (408), rate limiting (429), and transient
+    # server errors (500, 502, 503, 504).
+    # Exclude 422: it's a validation error that retrying won't fix.
+    RETRYABLE_STATUS_CODES: tuple[int, ...] = (408, 429, 500, 502, 503, 504)
+
 class ProductionSettings(HarvesterSettings):
     """Production settings"""
     pass

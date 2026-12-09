@@ -6,12 +6,6 @@ from httpx_retries import Retry, RetryTransport
 
 logger = logging.getLogger(__name__)
 
-# Retry request timeouts (408), rate limiting (429), and transient
-# server errors (500, 502, 503, 504).
-# Exclude 422 because it indicates a validation or semantic error
-# that retrying the same request is unlikely to resolve.
-RETRYABLE_STATUS_CODES = {408, 429, 500, 502, 503, 504}
-
 retry_strategy = Retry(
     # Allow up to 5 retries to recover from temporary failures.
     total = 5,
@@ -27,7 +21,7 @@ retry_strategy = Retry(
     respect_retry_after_header = True,
 
     # Retry only HTTP status codes considered potentially transient.
-    status_forcelist = RETRYABLE_STATUS_CODES,
+    status_forcelist = set(current_settings().RETRYABLE_STATUS_CODES),
 
     # POST retries are acceptable because duplicate events and 
     # duplicate harvest runs are tolerated
