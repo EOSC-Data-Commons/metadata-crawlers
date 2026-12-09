@@ -19,14 +19,6 @@ logger = logging.getLogger(__name__)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-retry_config = RetryConfig(
-    max_retries = 5,
-    initial_backoff = 1.0,
-    default_retry_after = 300,
-    retry_status_codes = current_settings().RETRYABLE_STATUS_CODES,
-    retry_on_transport_error = True,
-)
-
 def apply_xslt_transform(xml: str, transform: ET.XSLT) -> str | None:
     """
     Apply a precompiled XSLT transform to a XML string.
@@ -394,14 +386,22 @@ def run_harvester_oaipmh(run_info: dict[str, Any]) -> bool:
         if repository_name in ["ALBA", "Riga Stradins University", "CLARIN-IV", "Zenodo", "CERN Open Data Portal"]:
             need_timeout = True
 
-        user_agent_address = (current_settings().USER_AGENT_ADDRESS or "").strip()
+        settings = current_settings()
+
+        user_agent_address = (settings.USER_AGENT_ADDRESS or "").strip()
+        
+        retry_config = RetryConfig(
+            max_retries = 5,
+            initial_backoff = 1.0,
+            default_retry_after = 300,
+            retry_status_codes = settings.RETRYABLE_STATUS_CODES,
+            retry_on_transport_error = True,
+        )
 
         if user_agent_address:
             http_config = HTTPConfig(timeout = 180, user_agent = f"metadata-crawlers/1 {user_agent_address}")
         else:
             http_config = HTTPConfig(timeout = 180)
-
-        http_config = HTTPConfig(timeout = 180, user_agent = user_agent_address)
 
         # harvesting
         with Scythe(harvest_url, http_config = http_config, retry_config = retry_config) as client:
