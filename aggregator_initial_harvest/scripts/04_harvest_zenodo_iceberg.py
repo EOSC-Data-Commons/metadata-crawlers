@@ -61,10 +61,9 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 # Load env vars (S3/Iceberg credentials, WAREHOUSE_API_URL) before connecting to anything
 load_dotenv(_REPO_ROOT / ".env", override=True)
 
-# The "endpoint" this harvest comes from: the Zenodo exporter API serving the
-# metadata dumps. Must match the harvest_url of the Zenodo repository in the
+# The "endpoint" this harvest comes from. Must match the harvest_url of the Zenodo repository in the
 # repositories table, so the started run resolves the repository's code.
-ZENODO_EXPORTER_URL = "https://zenodo.org/oai2d"
+ZENODO_URL = "https://zenodo.org/oai2d"
 
 # S3 object (uploaded by script 01) holding the exporter-API info of the dump
 # the bucket was filled from; its "created" field is the run's until date
@@ -188,7 +187,7 @@ def build_event_payload(row, repo_code, harvest_run_id):
         "datestamp": datestamp.isoformat(),
         "raw_metadata": raw_metadata,
         "additional_metadata": row.get("additional_metadata_json"),
-        "harvest_url": ZENODO_EXPORTER_URL,
+        "harvest_url": ZENODO_URL,
         "repo_code": repo_code,
         "harvest_run_id": harvest_run_id,
         "is_deleted": False,
@@ -271,12 +270,12 @@ def main():
     success = False
 
     try:
-        run_info = start_harvest_run(ZENODO_EXPORTER_URL, until_date=until_date)
+        run_info = start_harvest_run(ZENODO_URL, until_date=until_date)
         if run_info is None:
             # An open run for the endpoint blocks a new one: close it as
             # failed and start over, like the regular harvester does.
             logger.error("Failed to start harvest run, checking for existing open run...")
-            open_run_id = get_open_run_id(ZENODO_EXPORTER_URL)
+            open_run_id = get_open_run_id(ZENODO_URL)
             if open_run_id:
                 logger.warning("Closing existing open harvest run %s as failed", open_run_id)
                 close_harvest_run(
@@ -290,7 +289,7 @@ def main():
                     }
                 )
                 logger.info("Retry to start a new harvest run...")
-                run_info = start_harvest_run(ZENODO_EXPORTER_URL, until_date=until_date)
+                run_info = start_harvest_run(ZENODO_URL, until_date=until_date)
             if run_info is None:
                 logger.error("Cannot start a harvest run. Quitting.")
                 return
