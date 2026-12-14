@@ -28,7 +28,7 @@ def start_harvest_run(harvest_url: str, until_date: str | None = None) -> Option
 
     :param harvest_url: endpoint for harvesting
     :param until_date: optional upper bound for the harvest, e.g. the creation
-                       date of a metadata dump; when omitted, the server decides it
+                       date of a metadata dump; when omitted, the API will set it to "now".
     :return: JSON response (dict) containing 'harvest_run_id', optionally 'last_harvest_date', and endpoint config; returns None on error.
     """
     payload: dict[str, Any] = {"harvest_url": harvest_url}
