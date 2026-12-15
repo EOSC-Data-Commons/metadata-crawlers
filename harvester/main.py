@@ -1,10 +1,6 @@
 import argparse
-import json
 import logging
-import subprocess
 from datetime import datetime, timezone
-from importlib import metadata
-from pathlib import Path
 
 from .harvester_oaipmh import run_harvester_oaipmh
 from harvester.harvester_finbif import run_harvester_finbif
@@ -17,61 +13,6 @@ from .settings import HarvesterSettings, set_settings
 
 
 logger = logging.getLogger(__name__)
-
-DIST_NAME = "metadata-harvester"
-
-
-def _vcs_install_info() -> tuple[str | None, str | None]:
-    """(requested ref, commit) recorded by pip/uv for VCS installs, e.g. from GitHub."""
-    try:
-        raw = metadata.distribution(DIST_NAME).read_text("direct_url.json")
-        if not raw:
-            return None, None
-        vcs_info = json.loads(raw).get("vcs_info", {})
-    except (metadata.PackageNotFoundError, ValueError, OSError):
-        return None, None
-    return vcs_info.get("requested_revision"), vcs_info.get("commit_id")
-
-
-def _git_describe() -> str | None:
-    """`git describe` of the source checkout the package is imported from, if any."""
-    package_dir = Path(__file__).resolve().parent
-    # an installed copy inside another project's .venv must not pick up that project's git repo
-    if {"site-packages", "dist-packages"} & set(package_dir.parts):
-        return None
-    try:
-        result = subprocess.run(
-            ["git", "describe", "--tags", "--always", "--dirty"],
-            cwd=package_dir, capture_output=True, text=True, timeout=5, check=True,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return result.stdout.strip() or None
-
-
-def get_version_info() -> str:
-    """
-    Git-based version of the running code (the version in pyproject.toml is static).
-
-    * installed from GitHub: requested tag/branch (if pinned with @ref) and commit
-      from the dist-info direct_url.json, e.g. "v1.7.0 (commit 1a2b3c4d5e6f)"
-    * source checkout (uv run python -m harvester): `git describe`,
-      e.g. "v1.7.0", "v1.7.0-5-g1a2b3c4", "v1.7.0-5-g1a2b3c4-dirty"
-    * no git info (e.g. Docker image built without .git): package version
-    """
-    ref, commit = _vcs_install_info()
-    if commit:
-        short = f"commit {commit[:12]}"
-        if ref and not commit.startswith(ref):  # skip when the "ref" is just the commit hash
-            return f"{ref} ({short})"
-        return short
-    if described := _git_describe():
-        return described
-    try:
-        return metadata.version(DIST_NAME)
-    except metadata.PackageNotFoundError:
-        return "unknown"
-
 
 
 def run_harvest(
@@ -92,8 +33,6 @@ def run_harvest(
     set_settings(settings)
     if setup_logs:
         setup_logging()
-
-    logger.info("Metadata harvester version: %s", get_version_info())
 
     # start a new harvest run
     start_time = datetime.now(timezone.utc).isoformat(timespec='seconds')
