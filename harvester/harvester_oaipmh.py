@@ -393,7 +393,7 @@ def run_harvester_oaipmh(run_info: dict[str, Any]) -> bool:
         retry_config = RetryConfig(
             max_retries = 5,
             initial_backoff = 1.0,
-            default_retry_after = 300,
+            default_retry_after = 30,
             retry_status_codes = settings.RETRYABLE_STATUS_CODES,
             retry_on_transport_error = True,
         )
@@ -402,6 +402,8 @@ def run_harvester_oaipmh(run_info: dict[str, Any]) -> bool:
             http_config = HTTPConfig(timeout = 180, user_agent = f"metadata-crawlers/1 {user_agent_address}")
         else:
             http_config = HTTPConfig(timeout = 180)
+
+        logger.info(f"Harvester HTTConfig: {http_config}")
 
         # harvesting
         with Scythe(harvest_url, http_config = http_config, retry_config = retry_config) as client:
