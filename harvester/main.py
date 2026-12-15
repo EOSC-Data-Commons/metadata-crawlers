@@ -1,6 +1,7 @@
 import argparse
 import logging
 from datetime import datetime, timezone
+from importlib import metadata
 
 from .harvester_oaipmh import run_harvester_oaipmh
 from harvester.harvester_finbif import run_harvester_finbif
@@ -33,6 +34,12 @@ def run_harvest(
     set_settings(settings)
     if setup_logs:
         setup_logging()
+
+    try:
+        harvester_version = metadata.version("metadata-harvester")
+    except metadata.PackageNotFoundError:
+        harvester_version = "unknown"
+    logger.info("Metadata harvester version: %s", harvester_version)
 
     # start a new harvest run
     start_time = datetime.now(timezone.utc).isoformat(timespec='seconds')
