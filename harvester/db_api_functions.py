@@ -69,6 +69,10 @@ def start_harvest_run(harvest_url: str) -> Optional[list[dict[str, Any]]]:
     """
     POST /harvest_run to create new harvest runs, one per set of the endpoint.
 
+    Older warehouse versions return a single harvest run object instead of a
+    list; it is wrapped in a list so that the whole endpoint is harvested in
+    one run.
+
     :param harvest_url: endpoint for harvesting
     :return: JSON response (list of dicts), one entry per set of the endpoint. Each entry
              contains 'id', 'set', optionally 'from_date', and the endpoint config for that
@@ -79,6 +83,13 @@ def start_harvest_run(harvest_url: str) -> Optional[list[dict[str, Any]]]:
         response = get_client().post(_warehouse_url("harvest_run"), json=payload)
         response.raise_for_status()
         run_infos: Any = response.json()
+        if isinstance(run_infos, dict):
+            # the warehouse returned a single harvest run: it is an older
+            # version that harvests all sets together in one run
+            logger.warning(
+                "Warehouse returned a single harvest run (old API version) — harvesting all sets in one run."
+            )
+            run_infos = [run_infos]
         if not isinstance(run_infos, list) or not run_infos:
             raise ValueError("Expected a non-empty list of harvest runs in the API response")
         for run_info in run_infos:
