@@ -10,11 +10,11 @@ This is work in progress and will be extended with additional harvesting methods
 The crawler is designed as a modular Python package.
 It performs the following tasks:
 
-1. Starts a new harvest run in the database via an API call to /harvest_run.
+1. Starts new harvest runs in the database via an API call to /harvest_run — one run per set of the endpoint (endpoints without sets get a single run).
 2. Retrieves configuration info for the given repository endpoint.
-3. Determines the harvesting protocol (currently only OAI-PMH and FinBIF API are supported) and executes the appropriate harvesting module.
+3. Determines the harvesting protocol (currently only OAI-PMH and FinBIF API are supported) and executes the appropriate harvesting module for each harvest run.
 4. Sends harvested metadata to the database via an API call to /harvest_event.
-5. Closes the harvest run with a success or failure status.
+5. Closes each harvest run with a success or failure status.
 6. Logs all stages of the workflow to both console and rotating log files.
 
 ## Architecture

@@ -330,7 +330,10 @@ def run_harvest_loop(record_iter: Iterator[OAIResponse | Record], need_timeout: 
 
 def run_harvester_oaipmh(run_info: dict[str, Any]) -> bool:
     """
-    Run an OAI-PMH harvest.
+    Run an OAI-PMH harvest for a single harvest run.
+
+    Each harvest run covers a single set (harvest_params.set contains only that set),
+    or the whole endpoint if it has no sets configured.
 
     :param run_info (dict): info about the harvest run
     :return bool: True if harvest succeeded, False otherwise
@@ -373,6 +376,8 @@ def run_harvester_oaipmh(run_info: dict[str, Any]) -> bool:
         # extract additional parameters from harvest_params
         metadata_prefix = harvest_params.get("metadata_prefix", "oai_dc")
         sets = harvest_params.get("set")
+
+        logger.info("Harvest run %s covers set(s): %s", harvest_run_id, sets)
 
         # if master_set_indentifiers is defined then we do harvest by individual IDs
         individual_ids = run_info.get("master_set_identifiers")

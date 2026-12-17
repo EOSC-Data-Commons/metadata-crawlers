@@ -256,6 +256,55 @@ class TestRunHarvester(unittest.TestCase):
         self.assertTrue(payload["is_deleted"])
 
 
+    # Case 3: a harvest run for a single set passes that set to the OAI-PMH client
+    # (with one harvest run per set, each run only harvests its own set)
+    @patch("harvester.harvester_oaipmh.send_harvest_event")
+    @patch("harvester.harvester_oaipmh.Scythe")
+    def test_run_harvester_harvests_configured_set(self, mock_scythe: Mock, mock_send: Mock) -> None:
+
+        # simulate successful event sending
+        mock_send.return_value = True
+
+        # mock a deleted record (no transformation needed)
+        mock_record = Mock(spec=Record)
+        mock_record.header = Mock()
+        mock_record.header.identifier = "oai:test:123"
+        mock_record.header.datestamp = "2025-01-01"
+        mock_record.header.status = "deleted"
+        xml_str = "<record><header><title>Test</title></header></record>"
+        mock_record.xml = ET.fromstring(xml_str)
+
+        # mock Scythe client
+        mock_client = Mock()
+        mock_client.list_records.return_value = [mock_record]
+        mock_scythe.return_value.__enter__.return_value = mock_client
+
+        # input configuration for a harvest run covering a single set
+        run_info = {
+            "id": 1,
+            "set": "openaire_data",
+            "from_date": None,
+            "until_date": "2025-01-01T00:00:00.000000+0000",
+            "endpoint_config": {
+                "name": "TEST",
+                "code": "TEST",
+                "harvest_url": "http://example.com/oai",
+                "harvest_params": {
+                    "metadata_prefix": "oai_dc",
+                    "set": ["openaire_data"]
+                }
+            }
+        }
+
+        result = run_harvester_oaipmh(run_info) # execute harvest pipeline
+        self.assertTrue(result) # overall success path
+
+        # the records are fetched with the set of the harvest run
+        _, kwargs = mock_client.list_records.call_args
+        self.assertEqual(kwargs.get("set_"), "openaire_data")
+        self.assertEqual(mock_send.call_count, 1) # the event was sent
+
+
 
 class TestFetchRecordsBySets(unittest.TestCase):
 
