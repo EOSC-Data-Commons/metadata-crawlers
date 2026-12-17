@@ -65,32 +65,48 @@ def _warehouse_url(route: str) -> str:
 
 
 
-def start_harvest_run(harvest_url: str) -> Optional[dict[str, Any]]:
+def start_harvest_run(harvest_url: str) -> Optional[list[dict[str, Any]]]:
     """
-    POST /harvest_run to create a new harvest run.
+    POST /harvest_run to create new harvest runs, one per set of the endpoint.
+
+    Older warehouse versions return a single harvest run object instead of a
+    list; it is wrapped in a list so that the whole endpoint is harvested in
+    one run.
 
     :param harvest_url: endpoint for harvesting
-    :return: JSON response (dict) containing 'harvest_run_id', optionally 'last_harvest_date', and endpoint config; returns None on error.
+    :return: JSON response (list of dicts), one entry per set of the endpoint. Each entry
+             contains 'id', 'set', optionally 'from_date', and the endpoint config for that
+             set; returns None on error.
     """
     payload = {"harvest_url": harvest_url}
     try:
         response = get_client().post(_warehouse_url("harvest_run"), json=payload)
         response.raise_for_status()
-        run_info: dict[str, Any] = response.json()
-        logger.info("Started harvest run id=%s.", run_info.get("id"))
-        return run_info
-    except httpx.HTTPError as e:
+        run_infos: Any = response.json()
+        if isinstance(run_infos, dict):
+            # the warehouse returned a single harvest run: it is an older
+            # version that harvests all sets together in one run
+            logger.warning(
+                "Warehouse returned a single harvest run (old API version) — harvesting all sets in one run."
+            )
+            run_infos = [run_infos]
+        if not isinstance(run_infos, list) or not run_infos:
+            raise ValueError("Expected a non-empty list of harvest runs in the API response")
+        for run_info in run_infos:
+            logger.info("Started harvest run id=%s (set=%s).", run_info.get("id"), run_info.get("set"))
+        return run_infos
+    except (httpx.HTTPError, ValueError, TypeError) as e:
         logger.error("Failed to start harvest run for %s: %s", harvest_url, e)
         return None
 
 
 
-def get_open_run_id(harvest_url: str) -> Optional[str]:
+def get_open_run_ids(harvest_url: str) -> list[str]:
     """
-    GET /harvest_run to fetch an open harvest run ID if it exists.
+    GET /harvest_run to fetch the open harvest run IDs of an endpoint (at most one per set).
 
     :param harvest_url: endpoint for harvesting
-    :return: run ID if status is 'open', otherwise None
+    :return: run IDs with status 'open', empty list if none are open or on error
     """
     params = {"harvest_url": harvest_url}
     try:
@@ -100,24 +116,15 @@ def get_open_run_id(harvest_url: str) -> Optional[str]:
         response_json: dict[str, Any] = response.json()
         runs = response_json.get("harvest_runs", [])
 
-        if not runs:
-            return None
+        return [
+            str(run["id"])
+            for run in runs
+            if run.get("status") == "open" and run.get("id") is not None
+        ]
 
-        run = runs[0]
-
-        if run.get("status") == "open":
-            run_id =  run.get("id")
-            return str(run_id) if run_id is not None else None
-
-        return None
-
-    except httpx.HTTPStatusError as e:
-        logger.error("HTTP error while checking open harvest run for %s: %s", harvest_url, e.response.text)
-        return None
-
-    except httpx.RequestError as e:
-        logger.error("Network error while checking open harvest run for %s: %s", harvest_url, e)
-        return None
+    except httpx.HTTPError as e:
+        logger.error("Error while checking open harvest runs for %s: %s", harvest_url, e)
+        return []
 
 
 
